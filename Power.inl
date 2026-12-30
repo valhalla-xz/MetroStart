@@ -2,7 +2,7 @@
 #pragma comment(lib, "powrprof.lib")
 namespace Power {
 enum Action { SleepPC, Hibernate, Shutdown, Restart, Cancel };
-const wchar_t *names[] = {L"Sleep", L"Hibernate", L"Shut down", L"Restart", L"Cancel"};
+const wchar_t *actionName(int index) { const wchar_t *names[] = {tr(L"Sleep", L"スリープ"), tr(L"Hibernate", L"休止状態"), tr(L"Shut down", L"シャットダウン"), tr(L"Restart", L"再起動"), tr(L"Cancel", L"キャンセル")}; return names[index]; }
 vector<Action> items;
 bool visible = false, hot = false, failed = false;
 ULONGLONG confirmAt = 0;
@@ -109,13 +109,13 @@ void draw(Graphics &g) {
     box.Inflate(-2, -2);
     fill(g, box, white);
     if (pending != Cancel || failed)
-        label(g, failed ? L"Action failed" : S(names[pending]) + L"?",
+        label(g, failed ? tr(L"Action failed", L"実行できませんでした") : S(actionName(pending)) + tr(L"?", L"しますか？"),
               {box.X + 9, box.Y + 5, box.Width - 16, 46}, 15, 0, L"Yu Gothic UI", 0xff222222);
     for (int i = 0; i < int(items.size()); i++) {
         auto r = row(i);
         if (i == selected)
             fill(g, r, pressed == i ? 0xff44248a : 0xffdedede);
-        label(g, names[items[i]], {r.X + 16, r.Y, r.Width - 22, r.Height}, 18, 0, L"Yu Gothic UI",
+        label(g, actionName(items[i]), {r.X + 16, r.Y, r.Width - 22, r.Height}, 18, 0, L"Yu Gothic UI",
               pressed == i && selected == i ? white : 0xff161616);
     }
 }

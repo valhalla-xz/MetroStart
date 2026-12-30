@@ -100,7 +100,7 @@ partial class MetroApps
         if (p.Outgoing != "smtp-mail.outlook.com" || p.Port != 587) return 8;
         try { await Access(p, false, CancellationToken.None); return 10; } catch (InvalidOperationException) { }
         Console.WriteLine("Google silent synthetic token, MSAL empty cache OK");
-        var message = Compose("from@example.invalid", "to@example.invalid", "Test", "Hello, Mail");
+        var message = Compose("from@example.invalid", "to@example.invalid", Tr("Test", "動作確認"), Tr("Hello, Mail", "こんにちは、メール"));
         var sink = new Transcript(false);
         using (var smtp = new SmtpClient())
         {
@@ -119,7 +119,7 @@ partial class MetroApps
             File.Copy(Local("mail-tile.bin"), "mail-sample.bin", true);
             Console.WriteLine("DPAPI mail tile OK");
             var received = await imap.Inbox.GetMessageAsync(summary[0].UniqueId);
-            if (received.Subject != message.Subject || !Plain(received).Contains("Hello, Mail")) return 4;
+            if (received.Subject != message.Subject || !Plain(received).Contains(Tr("Hello, Mail", "こんにちは、メール"))) return 4;
             Console.WriteLine("IMAP EXAMINE, FETCH, UID, MIME round trip OK");
             await imap.DisconnectAsync(true);
         }

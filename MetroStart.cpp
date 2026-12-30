@@ -31,6 +31,12 @@ using namespace Gdiplus;
 using Microsoft::WRL::ComPtr;
 using S = wstring;
 HWND win;
+constexpr wchar_t languageKey[] = L"Software\\valhalla-xz\\MetroStart";
+DWORD language = 0; // 0 follows Windows, 1 English, 2 Japanese
+bool japanese() {
+    return language == 2 || (!language && PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_JAPANESE);
+}
+const wchar_t *tr(const wchar_t *en, const wchar_t *ja) { return japanese() ? ja : en; }
 struct App {
     S name, id;
     shared_ptr<void> pid;
@@ -72,15 +78,15 @@ int findApp(S id) {
     return -1;
 }
 vector<App> builtins() {
-    return {{L"Desktop", L":desktop"},
-            {L"Calendar", L":date"},
-            {L"Clock", L":clock"},
-            {L"Settings", L"ms-settings:"},
-            {L"File Explorer", L"explorer.exe"},
-            {L"Control Panel", L"control.exe"},
-            {L"Mail", L":mail"},
-            {L"Weather", L":weather"},
-            {L"News", L":news"}};
+    return {{tr(L"Desktop", L"デスクトップ"), L":desktop"},
+            {tr(L"Calendar", L"カレンダー"), L":date"},
+            {tr(L"Clock", L"時計"), L":clock"},
+            {tr(L"Settings", L"設定"), L"ms-settings:"},
+            {tr(L"File Explorer", L"エクスプローラー"), L"explorer.exe"},
+            {tr(L"Control Panel", L"コントロール パネル"), L"control.exe"},
+            {tr(L"Mail", L"メール"), L":mail"},
+            {tr(L"Weather", L"天気"), L":weather"},
+            {tr(L"News", L"ニュース"), L":news"}};
 }
 bool enumerateApps(vector<App> &output) {
     ComPtr<IShellItem> folder;
@@ -257,11 +263,11 @@ bool launchApp(int i) {
         return true;
     }
     finishSwitch();
-    MessageBox(win, L"Could not start the app.", a.name.c_str(), MB_ICONWARNING);
+    MessageBox(win, tr(L"Could not start the app.", L"アプリを起動できませんでした。"), a.name.c_str(), MB_ICONWARNING);
     return false;
 }
 #include "Logo.inl"
-void icon(Graphics &g, App &a, RectF r, bool original) {
+void decodeIcon(App &a) {
     if (!a.tried) {
         a.tried = true;
         ComPtr<IShellItemImageFactory> f;
@@ -292,8 +298,47 @@ void icon(Graphics &g, App &a, RectF r, bool original) {
             }
         }
     }
-    if (a.image && !a.mono && !original)
+    if (a.image && !a.mono)
         a.mono = whiteLogo(a.image.get());
+}
+// Only the UI thread touches apps. Jobs carry PIDL ownership and private images.
+using IconBatch = vector<pair<int, App>>;
+IconBatch pendingIcons;
+future<IconBatch> iconJob;
+bool deferIcons = true;
+void pumpIcons() {
+    if (iconJob.valid()) {
+        if (iconJob.wait_for(0ms) != future_status::ready) return;
+        for (auto &item : iconJob.get()) {
+            auto &target = apps[item.first];
+            target.image = move(item.second.image);
+            target.mono = move(item.second.mono);
+        }
+        if (IsWindowVisible(win)) InvalidateRect(win, nullptr, FALSE);
+    }
+    if (pendingIcons.empty()) {
+        KillTimer(win, 22);
+        return;
+    }
+    auto end = pendingIcons.begin() + min<size_t>(8, pendingIcons.size());
+    IconBatch work(pendingIcons.begin(), end);
+    pendingIcons.erase(pendingIcons.begin(), end);
+    iconJob = async(std::launch::async, [batch = move(work)]() mutable {
+        if (SUCCEEDED(OleInitialize(nullptr))) {
+            for (auto &entry : batch) decodeIcon(entry.second);
+            OleUninitialize();
+        }
+        return move(batch);
+    });
+}
+void icon(Graphics &g, App &a, RectF r, bool original) {
+    if (!a.tried) {
+        if (deferIcons && a.pid) {
+            pendingIcons.emplace_back(int(&a - apps.data()), a);
+            a.tried = true;
+            if (pendingIcons.size() == 1) SetTimer(win, 22, 48, nullptr);
+        } else decodeIcon(a);
+    }
     if (original && a.image)
         g.DrawImage(a.image.get(), r);
     else if (a.mono)
@@ -388,7 +433,7 @@ void layout() {
                     continue;
                 if (!needle.empty() && lower(a.name + L" " + a.id).find(needle) == S::npos)
                     continue;
-                S category = byType ? (pkg ? L"Packaged" : L"Desktop / System")
+                S category = byType ? (pkg ? tr(L"Packaged", L"パッケージ") : tr(L"Desktop / System", L"デスクトップ / システム"))
                                     : a.name.substr(0, 1);
                 if (category != last && byType && n) {
                     x += 275;
@@ -516,7 +561,7 @@ void summaries() {
                 S date = line.substr(0, 10);
                 if (date == current || date == nextDay)
                     forecast +=
-                        S(date == current ? L"\n\nToday\n" : L"\n\nTomorrow\n") + line.substr(10);
+                        S(date == current ? tr(L"\n\nToday\n", L"\n\n今日\n") : tr(L"\n\nTomorrow\n", L"\n\n明日\n")) + line.substr(10);
             }
         }
     }
@@ -579,7 +624,7 @@ void drawTile(Graphics &g, Box b, bool selected) {
         weatherPanel(g, r);
     } else if (live && (i == 1 || i == 2)) {
         wchar_t buf[64];
-        GetDateFormatEx(L"en-US", 0, &now, L"dddd", buf, 64, nullptr);
+        GetDateFormatEx(tr(L"en-US", L"ja-JP"), 0, &now, L"dddd", buf, 64, nullptr);
         float offset = reduced ? 0.f : max(0.f, 1 - (GetTickCount64() - flip) / 420.f) * r.Height;
         RectF text = r;
         text.Y += offset;
@@ -631,9 +676,14 @@ void drawTile(Graphics &g, Box b, bool selected) {
 bool keyboard = false;
 int direction = 0;
 bool firstTransitionFrame = false;
-HBITMAP previousFrame = nullptr;
+HBITMAP previousFrame = nullptr, slideFrame = nullptr;
+void discardSlide() {
+    if (slideFrame) DeleteObject(slideFrame);
+    slideFrame = nullptr;
+}
 int frameWidth = 0, frameHeight = 0;
 void discardFrame() {
+    discardSlide();
     if (previousFrame)
         DeleteObject(previousFrame);
     previousFrame = nullptr;
@@ -663,7 +713,35 @@ void paint() {
     RECT rc;
     GetClientRect(win, &rc);
     HDC mem = CreateCompatibleDC(dc);
-    HBITMAP bmp = CreateCompatibleBitmap(dc, rc.right, rc.bottom);
+    const bool sameSize = frameWidth == rc.right && frameHeight == rc.bottom;
+    // A slide moves two opaque surfaces. Do not re-enumerate or repaint icons per frame.
+    if (direction && slideFrame && previousFrame && sameSize && !captureFrame) {
+        auto age = GetTickCount64() - opened;
+        if (age < 370) {
+            int dy = int(rc.bottom * ease(age / 370.f)) * direction;
+            auto original = SelectObject(mem, previousFrame);
+            BitBlt(dc, 0, -dy, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+            SelectObject(mem, slideFrame);
+            BitBlt(dc, 0, direction * rc.bottom - dy, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+            SelectObject(mem, original);
+            DeleteDC(mem);
+            EndPaint(win, &ps);
+            return;
+        }
+        direction = 0;
+    }
+    discardSlide();
+    HBITMAP bmp = nullptr;
+    if (!direction && sameSize && previousFrame) {
+        bmp = previousFrame;
+        previousFrame = nullptr;
+    } else {
+        BITMAPINFO info{};
+        info.bmiHeader = {sizeof(BITMAPINFOHEADER), rc.right, -rc.bottom, 1, 32, BI_RGB};
+        void *bits = nullptr;
+        bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+        if (!bmp) bmp = CreateCompatibleBitmap(dc, rc.right, rc.bottom);
+    }
     auto old = SelectObject(mem, bmp);
     {
         Graphics g(mem);
@@ -693,7 +771,7 @@ void paint() {
         }
         g.Restore(ribbons);
         float x = leftEdge();
-        label(g, all ? L"Apps" : L"Start", {x - 7, 36, 305, 89}, 52, 0, L"Segoe UI Light");
+        label(g, all ? tr(L"Apps", L"アプリ") : tr(L"Start", L"スタート"), {x - 7, 36, 305, 89}, 52, 0, tr(L"Segoe UI Light", L"Yu Gothic UI Light"));
         float avatar = W - 183;
         label(g, user, {avatar - 255, 57, 246, 47}, 23, 2);
         fill(g, {avatar, 61, 42, 42}, 0xff464646);
@@ -703,7 +781,7 @@ void paint() {
         fill(g, {avatar, 103, 42, 7}, 0xff16034e);
         label(g, L"\uE721", {W - 78, 55, 55, 55}, 22, 1, L"Segoe MDL2 Assets");
         if (all) {
-            label(g, byType ? L"by type ⌄" : L"by name ⌄", {x + 185, 50, 155, 50}, 18);
+            label(g, byType ? tr(L"by type ⌄", L"種類順 ⌄") : tr(L"by name ⌄", L"名前順 ⌄"), {x + 185, 50, 155, 50}, 18);
             if (query.size())
                 label(g, query, {x + 332, 45, max(90.f, W - 2 * x - 705), 55}, 22);
         }
@@ -727,7 +805,7 @@ void paint() {
             }
         }
         if (all && boxes.empty())
-            label(g, L"No matching apps", {x, 160, 400, 60}, 20);
+            label(g, tr(L"No matching apps", L"一致するアプリがありません"), {x, 160, 400, 60}, 20);
         g.Restore(st);
         if (drag && down >= 0) {
             for (auto b : boxes)
@@ -754,6 +832,16 @@ void paint() {
     float progress = ease((GetTickCount64() - opened) / 370.f);
     bool transitioning = direction && previousFrame && progress < 1 && frameWidth == rc.right &&
                          frameHeight == rc.bottom;
+    if (transitioning && !captureFrame) {
+        SelectObject(mem, old);
+        slideFrame = bmp;
+        auto original = SelectObject(mem, previousFrame);
+        BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+        SelectObject(mem, original);
+        DeleteDC(mem);
+        EndPaint(win, &ps);
+        return;
+    }
     if (transitioning) {
         HDC source = CreateCompatibleDC(dc);
         auto prev = SelectObject(source, previousFrame);
@@ -784,6 +872,7 @@ void paint() {
 
 void refresh() { InvalidateRect(win, nullptr, FALSE); }
 void view(bool list) {
+    discardSlide();
     direction =
         (!reduced && IsWindowVisible(win) && list != all && previousFrame) ? (list ? 1 : -1) : 0;
     firstTransitionFrame = direction != 0;
@@ -890,7 +979,7 @@ void hooks(bool on) {
         mh = SetWindowsHookEx(WH_MOUSE_LL, mousehook, GetModuleHandle(nullptr), 0);
         if (!kb || !mh) {
             hooks(false);
-            MessageBox(win, L"Could not register input hooks.", L"MetroStart", MB_ICONWARNING);
+            MessageBox(win, tr(L"Could not register input hooks.", L"入力フックを登録できません。"), L"MetroStart", MB_ICONWARNING);
         } else {
             integrated = true;
             if (!test)
@@ -910,42 +999,63 @@ void menu(PointF p) {
     };
     if (i >= 0) {
         if (all)
-            add(1, L"Pin to Start");
+            add(1, tr(L"Pin to Start", L"スタート画面にピン留め"));
         else {
-            add(2, L"Unpin from Start");
+            add(2, tr(L"Unpin from Start", L"スタート画面からピン留めを外す"));
             for (int k = 0; k < 4; k++) {
-                const wchar_t *names[] = {L"Small", L"Medium", L"Wide", L"Large"};
+                const wchar_t *names[] = {tr(L"Small", L"小"), tr(L"Medium", L"中"), tr(L"Wide", L"横長"), tr(L"Large", L"大")};
                 add(3 + k, names[k], tiles[i].size == k);
             }
             if (tiles[i].app <= 2 || tiles[i].app == 6 || tiles[i].app == 7 || tiles[i].app == 8 ||
                 apps[tiles[i].app].id.find(L"Photos_") != S::npos)
-                add(7, L"Live tile", tiles[i].live);
+                add(7, tr(L"Live tile", L"ライブ タイル"), tiles[i].live);
             for (int k = 0; k < (int)groups.size(); k++)
-                add(100 + k, L"Move to " + (groups[k].empty() ? to_wstring(k + 1) : groups[k]),
+                add(100 + k, tr(L"Move to ", L"移動先　") + (groups[k].empty() ? to_wstring(k + 1) : groups[k]),
                     tiles[i].group == k);
         }
     }
     if (j >= 0) {
-        add(8, L"Name group");
+        add(8, tr(L"Name group", L"グループ名の変更"));
         if (groups.size() > 1 &&
             none_of(tiles.begin(), tiles.end(), [&](auto &t) { return t.group == j; }))
-            add(13, L"Delete empty group");
+            add(13, tr(L"Delete empty group", L"空のグループを削除"));
     }
     if (all)
-        add(14, L"Use original icons in Apps", nativeList);
-    add(9, L"New group");
-    add(10, all ? L"Start" : L"All apps");
+        add(14, tr(L"Use original icons in Apps", L"一覧に元のアプリアイコンを使用"), nativeList);
+    add(9, tr(L"New group", L"新しいグループ"));
+    add(10, all ? tr(L"Start", L"スタート") : tr(L"All apps", L"すべてのアプリ"));
     add(11,
-        lease.owner ? L"Use Windows key and Start button (helper connected)"
-                    : L"Use Windows key and Start button",
+        lease.owner ? tr(L"Use Windows key and Start button (helper connected)", L"Windows キーとスタート ボタンを統合（補助 EXE 接続中）")
+                    : tr(L"Use Windows key and Start button", L"Windows キーとスタート ボタンを統合"),
         integrated);
-    add(12, L"Exit MetroStart");
+    HMENU languages = CreatePopupMenu();
+    AppendMenu(languages, MF_STRING, 30, tr(L"Use Windows language", L"Windows の表示言語"));
+    AppendMenu(languages, MF_STRING, 31, L"English");
+    AppendMenu(languages, MF_STRING, 32, L"日本語");
+    CheckMenuRadioItem(languages, 30, 32, 30 + language, MF_BYCOMMAND);
+    AppendMenu(m, MF_POPUP, reinterpret_cast<UINT_PTR>(languages), L"Language / 言語");
+    add(12, tr(L"Exit MetroStart", L"MetroStart を終了"));
     POINT pt;
     GetCursorPos(&pt);
     int a = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, win, nullptr);
     DestroyMenu(m);
     if (!a)
         return;
+    if (a >= 30 && a <= 32) {
+        DWORD choice = a - 30;
+        if (RegSetKeyValueW(HKEY_CURRENT_USER, languageKey, L"Language", REG_DWORD,
+                            &choice, sizeof(choice)) != ERROR_SUCCESS) {
+            MessageBox(win, tr(L"Could not save language.", L"言語を保存できませんでした。"), L"MetroStart", MB_ICONWARNING);
+            return;
+        }
+        language = choice;
+        auto local = builtins();
+        for (size_t index = 0; index < local.size(); ++index)
+            apps[index].name = local[index].name;
+        sortCatalog();
+        view(all);
+        return;
+    }
     if (a == 14)
         nativeList = !nativeList;
     if (a == 1) {
@@ -981,7 +1091,7 @@ void menu(PointF p) {
     if (a == 9) {
         view(false);
         edit = (int)groups.size();
-        groups.push_back(L"New group");
+        groups.push_back(tr(L"New group", L"新しいグループ"));
         editing.clear();
         layout();
         scroll = limit;
@@ -1102,6 +1212,12 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         return 0;
     if (msg == WM_SYSKEYDOWN && w == VK_F10 && !(l & (1LL << 29)))
         msg = WM_KEYDOWN;
+    if (slideFrame && (msg == WM_CHAR || msg == WM_KEYDOWN || msg == WM_LBUTTONDOWN ||
+                       msg == WM_RBUTTONUP || msg == WM_MOUSEWHEEL || msg == WM_MOUSEHWHEEL)) {
+        discardSlide();
+        direction = 0;
+        refresh();
+    }
     if (Power::input(h, msg, w, l, p))
         return 0;
     switch (msg) {
@@ -1239,6 +1355,7 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_TIMER:
+        if (w == 22) { pumpIcons(); return 0; }
         if (w == 15) {
             KillTimer(h, 15);
             startCatalog();
@@ -1650,6 +1767,9 @@ int smoke(bool desktopTest) {
 }
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR args, int) {
     entryTick = GetTickCount64();
+    DWORD bytes = sizeof(language);
+    RegGetValueW(HKEY_CURRENT_USER, languageKey, L"Language", RRF_RT_REG_DWORD, nullptr, &language, &bytes);
+    if (language > 2) language = 0;
     if (S(args) == L"/unit")
         return verifyGestures() && verifyLease() ? 0 : 9;
     S back = S(args).rfind(L"/back MetroBack", 0) == 0 ? S(args).substr(6) : L"";
@@ -1659,7 +1779,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR args, int) {
                    : S(args) == L"/handofftest calendar" ? 1
                    : S(args) == L"/handofftest news"     ? 8
                                                          : 7;
-    bool preview = S(args) == L"/preview";
+    bool benchmark = S(args) == L"/bench";
+    bool preview = benchmark || S(args) == L"/preview" || S(args) == L"/preview-ja" || S(args) == L"/preview-en";
+    if (S(args) == L"/preview-ja") language = 2;
+    if (S(args) == L"/preview-en") language = 1;
+    deferIcons = !preview || benchmark;
     bool bridgeTest = S(args) == L"/verify-input";
     bool diagnose = bridgeTest || S(args) == L"/verify";
     test = S(args) == L"/visualtest" || preview || S(args) == L"/test" || S(args) == L"/testwin32";
@@ -1779,6 +1903,44 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR args, int) {
     locate();
     dimensions();
     if (preview) {
+        if (benchmark) {
+            SetWindowPos(win, nullptr, 0, 0, 2880, 1920, SWP_NOACTIVATE | SWP_NOZORDER);
+            dimensions();
+            reduced = false;
+            opened = flip = GetTickCount64() - 1000;
+            auto frame = [] { refresh(); paint(); GdiFlush(); };
+            frame();
+            ofstream log("bench.log");
+            for (bool list : {false, true}) {
+                all = list;
+                direction = list ? 1 : 0;
+                auto start = chrono::steady_clock::now();
+                for (int i = 0; i < 24; ++i) {
+                    opened = GetTickCount64() - (i * 12 + 1);
+                    frame();
+                }
+                log << (list ? "apps" : "start") << " ms/frame "
+                    << chrono::duration<double, milli>(chrono::steady_clock::now()-start).count()/24 << endl;
+            }
+            auto start = GetTickCount64();
+            auto queued = pendingIcons.size();
+            while (iconJob.valid() || !pendingIcons.empty()) {
+                pumpIcons();
+                if (iconJob.valid()) Sleep(48);
+            }
+            log << "icons requested=" << queued << " background-ms=" << GetTickCount64() - start
+                << " decoded=" << count_if(apps.begin(), apps.end(), [](const App &a) { return !!a.image; }) << endl;
+            direction = 0;
+            opened = GetTickCount64() - 1000;
+            frame();
+            DestroyWindow(win);
+            pendingIcons.clear();
+            apps.clear();
+            photos.clear();
+            GdiplusShutdown(token);
+            OleUninitialize();
+            return 0;
+        }
         SetWindowPos(win, nullptr, 0, 0, 1152, 648, SWP_NOACTIVATE | SWP_NOZORDER);
         dimensions();
         update();
@@ -1913,6 +2075,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR args, int) {
     if (observer)
         UnhookWinEvent(observer);
     report("end");
+    iconJob = {};
+    pendingIcons.clear();
     appJob = {};
     photoJob = {};
     wallpaper.reset();

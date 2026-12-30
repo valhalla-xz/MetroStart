@@ -17,12 +17,20 @@ using Microsoft.Win32;
 
 partial class MetroApps : Window
 {
+    static class AppLanguage {
+        internal static readonly bool Japanese = Read();
+        static bool Read() {
+            var value = Registry.GetValue(@"HKEY_CURRENT_USER\Software\valhalla-xz\MetroStart", "Language", 0);
+            return Equals(value, 2) || (!Equals(value, 1) && System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja");
+        }
+    }
+    static string Tr(string en, string ja) => AppLanguage.Japanese ? ja : en;
     static string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MetroStart");
     static string Local(string name) { return Path.Combine(root, name); }
-    static readonly string[] cities = { "Tokyo", "Osaka", "Sapporo", "Nagoya", "Fukuoka", "Naha" };
+    static readonly string[] cities = { Tr("Tokyo", "東京"), Tr("Osaka", "大阪"), Tr("Sapporo", "札幌"), Tr("Nagoya", "名古屋"), Tr("Fukuoka", "福岡"), Tr("Naha", "那覇") };
     static readonly string[] coords = { "35.68,139.76", "34.69,135.50", "43.06,141.35", "35.18,136.91", "33.59,130.40", "26.21,127.68" };
-    static readonly string[] conditions = { "Clear", "Sunny", "Partly-cloudy", "Cloudy" };
-    static string Condition(int c) { return c < 4 && c >= 0 ? conditions[c] : c >= 95 ? "Thunderstorms" : c >= 85 ? "Snow" : c >= 80 ? "Showers" : c >= 71 ? "Snow" : c >= 51 ? "Rain" : "Fog"; }
+    static readonly string[] conditions = { Tr("Clear", "快晴"), Tr("Sunny", "晴れ"), Tr("Partly-cloudy", "晴れ時々曇り"), Tr("Cloudy", "曇り") };
+    static string Condition(int c) { return c < 4 && c >= 0 ? conditions[c] : c >= 95 ? Tr("Thunderstorms", "雷雨") : c >= 85 ? Tr("Snow", "雪") : c >= 80 ? Tr("Showers", "にわか雨") : c >= 71 ? Tr("Snow", "雪") : c >= 51 ? Tr("Rain", "雨") : Tr("Fog", "霧"); }
     static void Save(string path, string value)
     {
         string tmp = path + Guid.NewGuid().ToString("N");
@@ -67,7 +75,7 @@ partial class MetroApps : Window
     [STAThread]
     static int Main(string[] args)
     {
-        System.Globalization.CultureInfo.DefaultThreadCurrentCulture = new System.Globalization.CultureInfo("en-US");
+        System.Globalization.CultureInfo.DefaultThreadCurrentCulture = new System.Globalization.CultureInfo(Tr("en-US", "ja-JP"));
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         Directory.CreateDirectory(root);
         if (args.Length == 0) return 1;

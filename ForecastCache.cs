@@ -8,7 +8,12 @@ partial class MetroApps
 {
     static int SelectedCity()
     {
-        try { return Math.Max(0, Array.IndexOf(cities, File.ReadAllText(Local("city.txt")).Trim())); }
+        try {
+            string saved = File.ReadAllText(Local("city.txt")).Trim();
+            var aliases = new[] { "Tokyo", "Osaka", "Sapporo", "Nagoya", "Fukuoka", "Naha",
+                                  "東京", "大阪", "札幌", "名古屋", "福岡", "那覇" };
+            return Math.Max(0, Array.IndexOf(aliases, saved)) % cities.Length;
+        }
         catch (IOException) { return 0; }
         catch (UnauthorizedAccessException) { return 0; }
     }
@@ -57,7 +62,7 @@ partial class MetroApps
     {
         using (var guard = new Mutex(false, @"Local\MetroStart81.Forecast"))
         {
-            try { if (!guard.WaitOne(350)) throw new IOException("Saving weather data."); }
+            try { if (!guard.WaitOne(350)) throw new IOException(Tr("Saving weather data.", "天気の保存中です。")); }
             catch (AbandonedMutexException) { }
             try { write(); }
             finally { guard.ReleaseMutex(); }
@@ -109,8 +114,8 @@ partial class MetroApps
     {
         root = Path.Combine(Path.GetTempPath(), "MetroWeather-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        string Sample(int id) => cities[id] + "  10°  Sunny\n2026-01-01  10:00 JST\n" +
-            string.Join("\n", Enumerable.Range(1, 7).Select(i => "2026-01-0" + i + "       Sunny       10° / 4°"));
+        string Sample(int id) => cities[id] + Tr("  10°  Sunny\n2026-01-01  10:00 JST\n", "  10°  晴れ\n2026-01-01  10:00 JST\n") +
+            string.Join("\n", Enumerable.Range(1, 7).Select(i => "2026-01-0" + i + Tr("       Sunny       10° / 4°", "       晴れ       10° / 4°")));
         Save(Local("weather.txt"), Sample(0));
         if (CachedForecast(0) != Sample(0) || CachedForecast(1) != null) return 1;
         SelectCity(1);
@@ -118,9 +123,9 @@ partial class MetroApps
         StoreForecast(1, Sample(1));
         StoreForecast(0, Sample(0));
         if (File.ReadAllText(Local("weather.txt")) != Sample(1)) return 3;
-        Save(ForecastPath(1), "Osaka");
+        Save(ForecastPath(1), Tr("Osaka", "大阪"));
         if (CachedForecast(1) != Sample(1)) return 4;
-        try { StoreForecast(1, "Osaka\n"); return 5; } catch (InvalidDataException) { }
+        try { StoreForecast(1, Tr("Osaka\n", "大阪\n")); return 5; } catch (InvalidDataException) { }
         if (File.ReadAllText(Local("weather.txt")) != Sample(1)) return 6;
         SelectCity(0);
         if (File.ReadAllText(Local("weather.txt")) != Sample(0)) return 7;

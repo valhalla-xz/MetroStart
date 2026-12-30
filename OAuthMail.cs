@@ -134,7 +134,7 @@ partial class MetroApps
         var lines = items.Reverse().Where(x => x.Envelope != null).Take(3).Select(x =>
         {
             var sender = x.Envelope.From.Mailboxes.FirstOrDefault();
-            return Clean(string.IsNullOrWhiteSpace(sender?.Name) ? sender?.Address : sender.Name) + "\t" + Clean(x.Envelope.Subject ?? "(No subject)");
+            return Clean(string.IsNullOrWhiteSpace(sender?.Name) ? sender?.Address : sender.Name) + "\t" + Clean(x.Envelope.Subject ?? Tr("(No subject)", "(件名なし)"));
         });
         Protect(Local("mail-tile.bin"), Encoding.Unicode.GetBytes(string.Join("\n", lines)));
     }

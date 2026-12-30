@@ -5,6 +5,9 @@ if($Interactive){
     try {
         & $PSCommandPath -Mode $Mode -WithInput:$WithInput
         $message=if($Mode -eq 'Enable'){'Startup enabled. Sign out and back in to apply all changes.'}else{'Startup disabled. Exit MetroStart before uninstalling.'}
+        if((Get-UICulture).TwoLetterISOLanguageName -eq 'ja'){
+            $message=if($Mode -eq 'Enable'){'自動起動を設定しました。次のサインインからすべての変更が反映されます。'}else{'自動起動を解除しました。削除する前に MetroStart を終了してください。'}
+        }
         [System.Windows.Forms.MessageBox]::Show($message,'MetroStart setup') | Out-Null
     } catch {
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'MetroStart setup failed') | Out-Null

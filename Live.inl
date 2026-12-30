@@ -99,7 +99,7 @@ void livePanel(Graphics &g, RectF r, bool news, unsigned index) {
     g.DrawString(line.c_str(), -1, &font, RectF(r.X + 12, r.Y + 12, r.Width - 24, r.Height - 45),
                  nullptr, &ink);
     metroMark(g, {r.X + 6, r.GetBottom() - 32, 30, 30}, 8, 0xffb91d47);
-    label(g, L"News", {r.X + 40, r.GetBottom() - 32, r.Width - 44, 30}, 13);
+    label(g, tr(L"News", L"ニュース"), {r.X + 40, r.GetBottom() - 32, r.Width - 44, 30}, 13);
 }
 void rotatingPanel(Graphics &g, RectF r, bool news) {
     float d = reduced ? 1.f : ease((GetTickCount64() - rotated) / 500.f);
