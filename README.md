@@ -6,8 +6,8 @@ MetroStart brings a Windows 8.1-style full-screen Start screen to Windows 11. Pi
 
 ## Try it
 
-1. Download the **win-x64 ZIP** from Releases and extract the entire archive to a permanent folder.
-2. Run **MetroStart.exe** as a normal user. The binaries are unsigned. This build targets Windows 11 x64 with .NET Framework 4.8.1.
+1. Download **MetroStart-v0.1.1-win-x64.msi** from Releases and double-click it. The unsigned app installs for the current user in `%LOCALAPPDATA%\Programs\MetroStart`. Windows 11 x64 and .NET Framework 4.8.1 are required.
+2. Open **MetroStart** from Start. Exit any portable copy first. Disable any previous startup registration from its original folder before switching.
 3. Click the down arrow for Apps. Right-click a tile to pin, resize or change live updates. Drag tiles to rearrange them. Click a group heading to rename it.
 4. Press **Esc** to hide Start or **Ctrl+Alt+M** to toggle it. Right-click and choose **Exit MetroStart** to quit.
 
@@ -15,12 +15,16 @@ MetroStart brings a Windows 8.1-style full-screen Start screen to Windows 11. Pi
 
 Right-click Start and enable **Use Windows key and Start button** to try integration for this session. Win+E, Win+R and Win+D should continue to work. Windows updates and taskbar changes can affect button detection.
 
-From a normal PowerShell window in the extracted folder, choose one setup:
+Under **Start → All apps → MetroStart**, choose **MetroStart - Enable startup** for normal integration or **MetroStart - Enable startup with input helper** for elevated windows. Approve UAC using the same account. **MetroStart - Enable Windows key** enables integration for this session only.
+
+Before uninstalling, choose **MetroStart - Disable startup** if enabled, then **MetroStart - Exit**. Remove MetroStart under **Settings → Apps → Installed apps**. MSI removal alone does not unregister optional tasks or the elevated helper.
+
+Alternatively, use PowerShell in the installation folder (normal or elevated, same account):
 
 - `.\Startup.ps1 Enable` registers a per-user logon task for the normal UI.
-- `.\Startup.ps1 Enable -WithInput` also installs MetroInput in Program Files and registers a separate elevated logon task for input while elevated windows have focus. Start MetroStart first. This option requires UAC approval from the same administrator account. The helper uses low-level keyboard and mouse hooks. The UI and launched apps stay at normal privileges by default.
+- `.\Startup.ps1 Enable -WithInput` also installs MetroInput in Program Files and registers a separate elevated logon task for input while elevated windows have focus. This option requires UAC approval from the same administrator account. The helper uses low-level keyboard and mouse hooks. The UI and launched apps stay at normal privileges by default.
 
-Sign out and back in to test startup. Use `.\CheckStartup.ps1` to check the two-task installation. To uninstall, run `.\Startup.ps1 Disable` and then `.\MetroStart.exe /exit` before deleting the extracted folder. Removing the helper requires UAC. Disable startup before moving the folder.
+Sign out and back in to test startup. Use `.\CheckStartup.ps1` to check the two-task installation. To uninstall, run `.\Startup.ps1 Disable` and then `.\MetroStart.exe /exit` before uninstalling. Removing the helper requires UAC. Disable startup before moving the folder.
 
 ## Data and limitations
 
@@ -36,3 +40,7 @@ Install Visual Studio with Desktop development with C++, the Windows SDK, a .NET
 Run `build-ui-check.cmd` followed by `.\CheckCandidate.ps1` for isolated input and startup checks. Run `.\MetroApps.exe weather-test` and `.\MetroApps.exe mail-test` for cache and local mail tests.
 
 [MIT](LICENSE). Third-party libraries retain their own licenses. This independent project is unaffiliated with Microsoft.
+
+## Rebuild the MSI
+
+Use Python 3 and run `python package-msi.py MetroStart-v0.1.0-win-x64.zip wix314-binaries.zip` with the [original runtime](https://github.com/valhalla-xz/MetroStart/releases/tag/v0.1.0) and [WiX 3.14.1](https://github.com/wixtoolset/wix3/releases/tag/wix3141rtm). Both hashes are checked. This packaging release reuses the original binaries and replaces the setup scripts and documentation. Output is under bin.

@@ -13,7 +13,7 @@ $ui=Join-Path $PSScriptRoot 'MetroStart.exe'
 $taskName="MetroStart81-Input-$UserSid"
 $description='MetroStart 8.1 - Win key and Start button for the signed-in user'
 $existing=Get-ScheduledTask -TaskPath '\' -TaskName $taskName -ErrorAction SilentlyContinue
-if($existing -and ($existing.Description -ne $description -or $existing.Actions.Count -ne 1 -or $existing.Actions[0].Execute -ne $exe)){exit 11}
+if($existing -and ($existing.Description -ne $description -or $existing.Actions.Count -ne 1 -or $existing.Actions[0].Execute -ne $exe -or $existing.Actions[0].Arguments -ne ('/client "'+$ui+'"'))){exit 11}
 if(Test-Path -LiteralPath $dir){
     if((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint){exit 12}
     if((Test-Path -LiteralPath $exe) -and ((Get-Item -LiteralPath $exe).Attributes -band [IO.FileAttributes]::ReparsePoint)){exit 12}

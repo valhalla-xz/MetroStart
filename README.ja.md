@@ -6,8 +6,8 @@ Windows 11 の Explorer とタスクバーを維持しながら、Windows 8.1 �
 
 ## 使い方
 
-1. Releases から **win-x64 の ZIP** を取得し、フォルダーごと常設する場所に展開します。
-2. **MetroStart.exe** を通常権限で起動します。対象は Windows 11 x64 と .NET Framework 4.8.1 です。実行ファイルは未署名です。
+1. Releases の **MetroStart-v0.1.1-win-x64.msi** をダブルクリックします。現在のユーザーの `%LOCALAPPDATA%\Programs\MetroStart` にインストールされます。対象は Windows 11 x64 と .NET Framework 4.8.1 です。ファイルは未署名です。
+2. Windows のスタートメニューから **MetroStart** を開きます。旧版が常駐している場合は先に終了してください。旧版の自動起動を登録済みの場合は元のフォルダーから解除してから切り替えてください。
 3. 下矢印でアプリ一覧を開きます。右クリックでピン留め、サイズ、ライブ更新を変更できます。ドラッグで移動し、グループ見出しをクリックして名前を変更します。
 4. **Esc** で非表示、**Ctrl+Alt+M** で開閉します。終了するには右クリックして **Exit MetroStart** を選びます。
 
@@ -15,10 +15,14 @@ Windows 11 の Explorer とタスクバーを維持しながら、Windows 8.1 �
 
 右クリックして **Use Windows key and Start button** を有効にすると、そのセッションで統合を試せます。Win+E、Win+R、Win+D を維持する設計です。Windows の更新やタスクバーの変更によってボタンの検出に影響が出る場合があります。
 
-自動起動を使う場合は、展開先で通常権限の PowerShell を開き、次のどちらかを実行します。
+「スタート → すべてのアプリ → MetroStart」から **MetroStart - Enable startup** を選ぶと自動起動します。管理者ウィンドウにも対応させる場合は **MetroStart - Enable startup with input helper** を選び、同じアカウントで UAC を承認します。**MetroStart - Enable Windows key** は今回のセッションだけ有効です。
+
+削除前に、自動起動を登録した場合は **MetroStart - Disable startup**、続いて **MetroStart - Exit** を選びます。「設定 → アプリ → インストールされているアプリ」から削除してください。MSI の削除だけでは任意登録のタスクや補助 EXE が残ります。
+
+同じアカウントの通常または管理者 PowerShell からもインストール先で設定できます。
 
 - `.\Startup.ps1 Enable` で本体を通常権限のログオンタスクに登録します。
-- `.\Startup.ps1 Enable -WithInput` は、管理者ウィンドウの操作中にも入力を受けるため、補助 EXE を Program Files に配置し、管理者権限のタスクを追加します。先に本体を常駐させ、同じ管理者アカウントで UAC を承認してください。補助 EXE はキーボードとマウスの低レベルフックを使用します。本体と通常のアプリ起動は一般権限のままです。
+- `.\Startup.ps1 Enable -WithInput` は、管理者ウィンドウの操作中にも入力を受けるため、補助 EXE を Program Files に配置し、管理者権限のタスクを追加します。同じ管理者アカウントで UAC を承認してください。補助 EXE はキーボードとマウスの低レベルフックを使用します。本体と通常のアプリ起動は一般権限のままです。
 
 再ログオン後、補助 EXE も登録した場合は `.\CheckStartup.ps1` で確認できます。移動・削除前に `.\Startup.ps1 Disable`、続いて `.\MetroStart.exe /exit` を実行します。補助 EXE の削除には UAC の承認が必要です。
 
