@@ -19,7 +19,7 @@ files = unpack(runtime, payload, "51c0c4ba831ae550ce1f5f4d55fffb441b4be1a072ac28
 rtf = out / "license.rtf"
 rtf.write_text(r"{\rtf1\ansi " + (root / "LICENSE").read_text().replace("\n", "\\par\n") + "}", encoding="ascii")
 doc = [r'''<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-<Product Id="*" Name="MetroStart" Manufacturer="valhalla-xz" Version="0.1.2" Language="1033" UpgradeCode="1F395F22-9C65-4D15-9781-AA1A5613E047">
+<Product Id="*" Name="MetroStart" Manufacturer="valhalla-xz" Version="0.1.3" Language="1033" UpgradeCode="1F395F22-9C65-4D15-9781-AA1A5613E047">
 <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" Platform="x64"/>
 <MajorUpgrade DowngradeErrorMessage="A newer MetroStart version is installed."/>
 <MediaTemplate EmbedCab="yes"/>
@@ -63,4 +63,4 @@ for locale in ('en-us', 'ja-jp'):
             source = source.replace('Name="MetroStart - '+en+'"', 'Name="MetroStart - '+ja+'"')
     (out/'setup.wxs').write_text(source, encoding='utf-8')
     subprocess.run([tools/'candle.exe','-arch','x64','setup.wxs'], cwd=out,check=True)
-    subprocess.run([tools/'light.exe','-ext','WixUIExtension','-cultures:'+locale,'-sval','setup.wixobj','-out',f'MetroStart-v0.1.2-win-x64-{locale}.msi'], cwd=out,check=True)
+    subprocess.run([tools/'light.exe','-ext','WixUIExtension','-cultures:'+locale,'-sval','setup.wixobj','-out',f'MetroStart-v0.1.3-win-x64-{locale}.msi'], cwd=out,check=True)

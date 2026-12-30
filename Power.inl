@@ -1,15 +1,36 @@
 #include <powrprof.h>
+#include <wtsapi32.h>
+#pragma comment(lib, "wtsapi32.lib")
 #pragma comment(lib, "powrprof.lib")
 namespace Power {
-enum Action { SleepPC, Hibernate, Shutdown, Restart, Cancel };
-const wchar_t *actionName(int index) { const wchar_t *names[] = {tr(L"Sleep", L"スリープ"), tr(L"Hibernate", L"休止状態"), tr(L"Shut down", L"シャットダウン"), tr(L"Restart", L"再起動"), tr(L"Cancel", L"キャンセル")}; return names[index]; }
+enum Action { SleepPC, Hibernate, Shutdown, Restart, LockPC, SignOut, SwitchUser, Cancel };
+const wchar_t *actionName(Action action) {
+    const wchar_t *names[] = {
+        tr(L"Sleep", L"スリープ"), tr(L"Hibernate", L"休止状態"),
+        tr(L"Shut down", L"シャットダウン"), tr(L"Restart", L"再起動"),
+        tr(L"Lock", L"ロック"), tr(L"Sign out", L"サインアウト"),
+        tr(L"Switch user", L"ユーザーの切り替え"), tr(L"Cancel", L"キャンセル")};
+    return names[action];
+}
+bool canSwitch() {
+    DWORD hidden = 0, size = sizeof(hidden), session = 0;
+    RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+                 L"HideFastUserSwitching", RRF_RT_REG_DWORD, nullptr, &hidden, &size);
+    return !hidden && ProcessIdToSessionId(GetCurrentProcessId(), &session) &&
+           session == WTSGetActiveConsoleSessionId();
+}
 vector<Action> items;
 bool visible = false, hot = false, failed = false;
+bool account = false, accountHot = false;
 ULONGLONG confirmAt = 0;
 int selected = -1, pressed = -1;
 Action pending = Cancel, simulated = Cancel;
 RectF button() { return {W - 132, 55, 52, 55}; }
+RectF profile() { return {W - 438, 55, 304, 55}; }
 RectF panel() {
+    if (account)
+        return {profile().X, 113, profile().Width, 16 + 46.f * items.size() +
+                (pending != Cancel || failed ? 46.f : 0.f)};
     return {W - 284, 113, 204, 16 + 46.f * items.size() + (pending != Cancel || failed ? 46 : 0)};
 }
 RectF row(int i) {
@@ -23,15 +44,23 @@ int hitItem(PointF pt) {
     return -1;
 }
 void close() {
-    visible = hot = failed = false;
+    visible = hot = accountHot = account = failed = false;
     selected = pressed = -1;
     pending = Cancel;
     InvalidateRect(win, nullptr, FALSE);
 }
-void open(bool keys = false) {
+void open(bool keys = false, bool forAccount = false) {
     close();
     visible = true;
     items.clear();
+    account = forAccount;
+    if (account) {
+        items = {LockPC, SignOut};
+        if (test || canSwitch())
+            items.push_back(SwitchUser);
+        selected = keys ? 0 : -1;
+        return;
+    }
     SYSTEM_POWER_CAPABILITIES caps{};
     if (IsPwrSuspendAllowed() || (GetPwrCapabilities(&caps) && caps.AoAc))
         items.push_back(SleepPC);
@@ -46,6 +75,12 @@ bool execute(Action action) {
         simulated = action;
         return true;
     }
+    if (action == LockPC)
+        return LockWorkStation() != FALSE;
+    if (action == SignOut)
+        return ExitWindowsEx(EWX_LOGOFF, 0) != FALSE;
+    if (action == SwitchUser)
+        return canSwitch() && WTSDisconnectSession(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, FALSE);
     HANDLE token{};
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token))
         return false;
@@ -85,8 +120,10 @@ void choose(int i) {
         InvalidateRect(win, nullptr, FALSE);
         return;
     }
+    const bool wasAccount = account;
     close();
     if (!execute(a)) {
+        account = wasAccount;
         visible = failed = true;
         items = {Cancel};
         selected = 0;
@@ -96,8 +133,10 @@ void choose(int i) {
 }
 void draw(Graphics &g) {
     auto b = button();
-    if (hot || visible)
-        fill(g, b, visible ? 0x50ffffff : 0x28ffffff);
+    if (accountHot || account)
+        fill(g, profile(), account ? 0x50ffffff : 0x28ffffff);
+    if (hot || (visible && !account))
+        fill(g, b, visible && !account ? 0x50ffffff : 0x28ffffff);
     Pen pen(Color(white), 2.3f);
     float cx = b.X + b.Width / 2, cy = b.Y + b.Height / 2;
     g.DrawArc(&pen, cx - 9.5f, cy - 9, 19.f, 19.f, -58.f, 296.f);
@@ -109,7 +148,9 @@ void draw(Graphics &g) {
     box.Inflate(-2, -2);
     fill(g, box, white);
     if (pending != Cancel || failed)
-        label(g, failed ? tr(L"Action failed", L"実行できませんでした") : S(actionName(pending)) + tr(L"?", L"しますか？"),
+        label(g, failed ? tr(L"Action failed", L"実行できませんでした")
+                  : pending == SwitchUser ? tr(L"Switch user?", L"ユーザーを切り替えますか？")
+                  : S(actionName(pending)) + tr(L"?", L"しますか？"),
               {box.X + 9, box.Y + 5, box.Width - 16, 46}, 15, 0, L"Yu Gothic UI", 0xff222222);
     for (int i = 0; i < int(items.size()); i++) {
         auto r = row(i);
@@ -122,26 +163,29 @@ void draw(Graphics &g) {
 bool input(HWND h, UINT msg, WPARAM key, LPARAM data, PointF p) {
     if (msg == WM_MOUSEMOVE && GetCapture() != h) {
         bool over = button().Contains(p);
+        bool overProfile = profile().Contains(p);
         int n = visible ? hitItem(p) : -1;
-        if (hot != over || selected != n) {
+        if (hot != over || accountHot != overProfile || selected != n) {
             hot = over;
+            accountHot = overProfile;
             selected = n;
             InvalidateRect(h, nullptr, FALSE);
         }
     }
-    if (msg == WM_LBUTTONDOWN && button().Contains(p) && GetCapture() != h) {
-        if (visible)
+    if (msg == WM_LBUTTONDOWN && (button().Contains(p) || profile().Contains(p)) && GetCapture() != h) {
+        bool target = profile().Contains(p);
+        if (visible && account == target)
             close();
         else
-            open();
+            open(false, target);
         return true;
     }
-    if (msg == WM_KEYDOWN && key == VK_F10) {
+    if (msg == WM_KEYDOWN && (key == VK_F10 || key == VK_F9)) {
         if (!(data & (1LL << 30))) {
-            if (visible)
+            if (visible && account == (key == VK_F9))
                 close();
             else
-                open(true);
+                open(true, key == VK_F9);
         }
         return true;
     }

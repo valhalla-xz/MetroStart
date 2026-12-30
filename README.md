@@ -6,10 +6,18 @@ MetroStart brings a Windows 8.1-style full-screen Start screen to Windows 11. Pi
 
 ## Try it
 
-1. Download **MetroStart-v0.1.2-win-x64-en-us.msi** from Releases and double-click it. The unsigned app installs for the current user in `%LOCALAPPDATA%\Programs\MetroStart`. Windows 11 x64 and .NET Framework 4.8.1 are required.
+1. Download **MetroStart-v0.1.3-win-x64-en-us.msi** from Releases and double-click it. The unsigned app installs for the current user in `%LOCALAPPDATA%\Programs\MetroStart`. Windows 11 x64 and .NET Framework 4.8.1 are required.
 2. Open **MetroStart** from Start. Exit any portable copy first. Disable any previous startup registration from its original folder before switching.
 3. Click the down arrow for Apps. Right-click a tile to pin, resize or change live updates. Drag tiles to rearrange them. Click a group heading to rename it.
 4. Press **Esc** to hide Start or **Ctrl+Alt+M** to toggle it. Right-click and choose **Exit MetroStart** to quit.
+
+## Account menu
+
+Click your name or picture in the top right, or press **F9**. Choose **Lock**, **Sign out** or **Switch user**, then confirm. Cancel is selected by default. Press Esc to dismiss. Save your work before signing out. Switch user disconnects the local session without signing out, so you can choose another user in Windows. The option is hidden on remote sessions and when fast user switching is hidden by policy.
+
+## Updating for StartAllBack
+
+Version 0.1.3 fixes clicks on the center of the Start button with StartAllBack 3.9.30. Exit MetroStart and run the new MSI. If you use the input helper, select **Enable startup with input helper** on the Finish page and approve UAC to update the separate copy in Program Files. If you skipped this step, run the same option from the MetroStart folder in the Start menu. Without it, the old helper can continue handling clicks.
 
 ## Optional Windows integration
 

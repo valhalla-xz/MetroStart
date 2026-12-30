@@ -1961,33 +1961,45 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR args, int) {
             SendMessage(win, WM_LBUTTONDOWN, MK_LBUTTON, pos);
             SendMessage(win, WM_LBUTTONUP, 0, pos);
         };
-        powerClick(Power::button());
-        if (!Power::visible)
-            return 31;
-        saveFrame(L"power.png");
-        auto actions = Power::items;
-        SendMessage(win, WM_KEYDOWN, VK_ESCAPE, 0);
-        if (Power::visible)
-            return 32;
-        for (int i = 0; i < int(actions.size()); ++i) {
-            Power::simulated = Power::Cancel;
-            powerClick(Power::button());
-            powerClick(Power::row(i));
-            if (Power::pending != actions[i] || Power::simulated != Power::Cancel)
-                return 33;
-            if (actions[i] == Power::Restart)
-                saveFrame(L"power-confirm.png");
-            SendMessage(win, WM_KEYDOWN, VK_RETURN, 0);
-            if (Power::visible || Power::simulated != Power::Cancel)
-                return 34;
-            SendMessage(win, WM_KEYDOWN, VK_F10, 0);
-            for (int n = 0; n < i; n++)
-                SendMessage(win, WM_KEYDOWN, VK_DOWN, 0);
-            SendMessage(win, WM_KEYDOWN, VK_RETURN, 0);
-            SendMessage(win, WM_KEYDOWN, VK_UP, 0);
-            SendMessage(win, WM_KEYDOWN, VK_RETURN, 0);
-            if (Power::visible || Power::simulated != actions[i])
-                return 35;
+        for (bool profile : {false, true}) {
+            auto target = profile ? Power::profile() : Power::button();
+            if (profile) {
+                powerClick(Power::button());
+                powerClick(target);
+                if (Power::items != vector<Power::Action>{Power::LockPC, Power::SignOut, Power::SwitchUser})
+                    return 36;
+                powerClick(target);
+            }
+            powerClick(target);
+            if (!Power::visible || Power::account != profile)
+                return 31;
+            saveFrame(profile ? L"profile.png" : L"power.png");
+            auto actions = Power::items;
+            SendMessage(win, WM_KEYDOWN, VK_ESCAPE, 0);
+            if (Power::visible)
+                return 32;
+            for (int i = 0; i < int(actions.size()); ++i) {
+                Power::simulated = Power::Cancel;
+                powerClick(target);
+                powerClick(Power::row(i));
+                if (Power::pending != actions[i] || Power::simulated != Power::Cancel)
+                    return 33;
+                if (actions[i] == Power::SignOut)
+                    saveFrame(L"signout.png");
+                if (actions[i] == Power::Restart)
+                    saveFrame(L"power-confirm.png");
+                SendMessage(win, WM_KEYDOWN, VK_RETURN, 0);
+                if (Power::visible || Power::simulated != Power::Cancel)
+                    return 34;
+                SendMessage(win, WM_KEYDOWN, profile ? VK_F9 : VK_F10, 0);
+                for (int n = 0; n < i; n++)
+                    SendMessage(win, WM_KEYDOWN, VK_DOWN, 0);
+                SendMessage(win, WM_KEYDOWN, VK_RETURN, 0);
+                SendMessage(win, WM_KEYDOWN, VK_UP, 0);
+                SendMessage(win, WM_KEYDOWN, VK_RETURN, 0);
+                if (Power::visible || Power::simulated != actions[i])
+                    return 35;
+            }
         }
         readLetters(L"mail-sample.bin");
         if (!letters.empty())
