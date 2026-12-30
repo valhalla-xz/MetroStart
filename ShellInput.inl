@@ -1,4 +1,4 @@
-LRESULT CALLBACK keyhook(int n, WPARAM w, LPARAM l) {
+﻿LRESULT CALLBACK keyhook(int n, WPARAM w, LPARAM l) {
 #ifdef METRO_INPUT_ONLY
     if (n == HC_ACTION && !requested())
         return CallNextHookEx(nullptr, n, w, l);
@@ -64,6 +64,35 @@ void locate() {
     if (!button || !IsWindowVisible(button) || !GetWindowRect(button, &startRect))
         SetRectEmpty(&startRect);
 }
+// StartAllBack draws the orb in a separate popup owned by the taskbar.
+// A generic Button elsewhere (including the notification area) must pass through.
+bool startHit(POINT p) {
+    if (!PtInRect(&startRect, p))
+        return false;
+    HWND hit = WindowFromPoint(p);
+    if (!hit)
+        return false;
+    if (hit == win)
+        return true;
+    HWND tray = FindWindow(L"Shell_TrayWnd", nullptr);
+    HWND start = tray ? FindWindowEx(tray, nullptr, L"Start", nullptr) : nullptr;
+    RECT actual{};
+    if (!start || !IsWindowVisible(start) || !GetWindowRect(start, &actual) ||
+        !PtInRect(&actual, p))
+        return false;
+    if (hit == start || IsChild(start, hit))
+        return true;
+    if (GetWindow(hit, GW_OWNER) != tray)
+        return false;
+    DWORD pid = 0, shellPid = 0;
+    GetWindowThreadProcessId(hit, &pid);
+    GetWindowThreadProcessId(tray, &shellPid);
+    wchar_t name[64]{};
+    RECT bounds{};
+    return pid && pid == shellPid && GetClassName(hit, name, 64) &&
+           !wcscmp(name, L"Button") && GetWindowRect(hit, &bounds) &&
+           EqualRect(&actual, &bounds);
+}
 LRESULT CALLBACK mousehook(int n, WPARAM w, LPARAM l) {
 #ifdef METRO_INPUT_ONLY
     if (n == HC_ACTION && !requested())
@@ -72,16 +101,9 @@ LRESULT CALLBACK mousehook(int n, WPARAM w, LPARAM l) {
     if (n == HC_ACTION) {
         if (w == WM_LBUTTONDOWN || w == WM_RBUTTONDOWN)
             gesture.chord = true;
-        if (w == WM_LBUTTONDOWN && PtInRect(&startRect, ((MSLLHOOKSTRUCT *)l)->pt)) {
-            POINT p = ((MSLLHOOKSTRUCT *)l)->pt;
-            HWND h = WindowFromPoint(p);
-            wchar_t cls[64]{};
-            GetClassName(h, cls, 64);
-            if (h == win || (!wcscmp(cls, L"Start") &&
-                             GetAncestor(h, GA_ROOT) == FindWindow(L"Shell_TrayWnd", nullptr))) {
-                clicked = true;
-                return 1;
-            }
+        if (w == WM_LBUTTONDOWN && startHit(((MSLLHOOKSTRUCT *)l)->pt)) {
+            clicked = true;
+            return 1;
         }
         if (w == WM_LBUTTONUP && clicked) {
             clicked = false;

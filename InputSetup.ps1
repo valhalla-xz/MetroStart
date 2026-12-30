@@ -18,9 +18,17 @@ if(Test-Path -LiteralPath $dir){
     if((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint){exit 12}
     if((Test-Path -LiteralPath $exe) -and ((Get-Item -LiteralPath $exe).Attributes -band [IO.FileAttributes]::ReparsePoint)){exit 12}
 }
+function Stop-MetroInputTask {
+    Stop-ScheduledTask -InputObject $existing
+    for($i=0;$i -lt 50;$i++){
+        if((Get-ScheduledTask -TaskPath '\' -TaskName $taskName).State -ne 'Running'){return}
+        Start-Sleep -Milliseconds 100
+    }
+    throw 'MetroInput did not stop in time.'
+}
 if($Mode -eq 'Disable'){
     if($existing){
-        Stop-ScheduledTask -InputObject $existing
+        Stop-MetroInputTask
         Unregister-ScheduledTask -TaskName $taskName -TaskPath '\' -Confirm:$false
         if(Test-Path -LiteralPath $exe){Remove-Item -LiteralPath $exe}
         if((Test-Path -LiteralPath $dir) -and !(Get-ChildItem -LiteralPath $dir -Force)){[IO.Directory]::Delete($dir)}
@@ -36,15 +44,27 @@ $staged=Join-Path $dir ([Guid]::NewGuid().ToString('N')+'.tmp')
 try {
     [IO.File]::WriteAllBytes($staged,[IO.File]::ReadAllBytes($source))
     if((Get-FileHash -LiteralPath $staged).Hash -ne $ExpectedHash){throw 'Helper changed during installation'}
-    if($existing){Stop-ScheduledTask -InputObject $existing}
-    if(Test-Path -LiteralPath $exe){[IO.File]::Replace($staged,$exe,($staged+'.old'));Remove-Item -LiteralPath ($staged+'.old')}else{[IO.File]::Move($staged,$exe)}
+    if($existing){Stop-MetroInputTask}
+    if(Test-Path -LiteralPath $exe){[IO.File]::Replace($staged,$exe,($staged+'.old'))}else{[IO.File]::Move($staged,$exe)}
     $action=New-ScheduledTaskAction -Execute $exe -Argument ('/client "'+$ui+'"') -WorkingDirectory $dir
     $trigger=New-ScheduledTaskTrigger -AtLogOn -User $id.Name
     $principal=New-ScheduledTaskPrincipal -UserId $id.Name -LogonType Interactive -RunLevel Highest
     $settings=New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
     Register-ScheduledTask -TaskPath '\' -TaskName $taskName -Description $description -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
     Start-ScheduledTask -TaskName $taskName -TaskPath '\'
+} catch {
+    if($existing -and (Test-Path -LiteralPath $exe)){
+        Start-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction Continue
+    }
+    throw
 } finally {
+    # The old image can still be mapped after the task stops. Cleanup must not block startup.
+    $backup=$staged+'.old'
+    for($i=0;$i -lt 10 -and (Test-Path -LiteralPath $backup);$i++){
+        try { Remove-Item -LiteralPath $backup; break }
+        catch { Start-Sleep -Milliseconds 200 }
+    }
+    if(Test-Path -LiteralPath $backup){Write-Warning 'Previous helper file is still in use.'}
     if(Test-Path -LiteralPath $staged){Remove-Item -LiteralPath $staged}
 }
 
