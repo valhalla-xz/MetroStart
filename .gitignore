@@ -1,0 +1,17 @@
+bin/
+obj/
+publisher/
+.vs/
+*.exe
+*.exe.config
+*.dll
+*.pdb
+*.obj
+*.log
+*.png
+*.bin
+*.zip
+*.user
+*.eml
+*.txt
+!THIRD-PARTY-NOTICES.txt

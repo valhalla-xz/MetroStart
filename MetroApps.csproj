@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup>
+<TargetFramework>net481</TargetFramework>
+<OutputType>WinExe</OutputType>
+<PlatformTarget>x64</PlatformTarget>
+<UseWPF>true</UseWPF>
+<AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+<EnableDefaultItems>false</EnableDefaultItems>
+<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+</PropertyGroup>
+<ItemGroup>
+<Compile Include="*.cs" />
+<EmbeddedResource Include="publisher/google-desktop.json" LogicalName="Metro.Google" Condition="Exists('publisher/google-desktop.json')" />
+<EmbeddedResource Include="publisher/microsoft-id.txt" LogicalName="Metro.Microsoft" Condition="Exists('publisher/microsoft-id.txt')" />
+<Reference Include="System.Web.Extensions" />
+<Reference Include="System.Net.Http" />
+<Reference Include="System.Security" />
+<PackageReference Include="Google.Apis.Auth" Version="1.80.0" />
+<PackageReference Include="Microsoft.Identity.Client" Version="4.94.0" />
+<PackageReference Include="MailKit" Version="5.2.1" />
+</ItemGroup>
+</Project>
+
